@@ -1,0 +1,88 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[margin=26mm,top=23mm,bottom=25mm,footskip=13mm]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage{newtxtext,newtxmath,microtype}
+\usepackage{xcolor,enumitem,titlesec,fancyhdr}
+\definecolor{ink}{HTML}{163C54}
+\definecolor{accent}{HTML}{156361}
+\usepackage[colorlinks=true,linkcolor=ink,citecolor=accent,urlcolor=accent,
+  pdftitle={Choosing Synthetic Priors for Zero-Shot Time Series Forecasting},
+  pdfauthor={Danila Chernousov}]{hyperref}
+\setlength{\headheight}{14pt}
+\pagestyle{fancy}\fancyhf{}
+\renewcommand{\headrulewidth}{0pt}
+\fancyfoot[L]{\small\color{ink}Danila Chernousov\enspace /\enspace MIPT}
+\fancyfoot[R]{\small\color{ink}Working draft\quad\textbar\quad\thepage}
+\titleformat{\section}{\large\bfseries\color{ink}}{\thesection}{.65em}{}
+\titlespacing*{\section}{0pt}{11pt}{6pt}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{5pt}
+\linespread{1.06}
+\newcommand{\topic}[1]{\textbf{\color{ink}#1}\enspace}
+\newcommand{\arx}[2]{\href{https://arxiv.org/abs/#1}{#2}}
+\begin{document}
+{\centering
+  {\LARGE\bfseries\color{ink}Choosing Synthetic Priors for\\[3pt]
+  Zero-Shot Time Series Forecasting\par}
+  \vspace{4pt}
+  {\large Danila Chernousov\par}
+  {\small Moscow Institute of Physics and Technology\par}
+}
+\section{Introduction}
+
+A week of rising electricity demand can signal a persistent trend or a temporary response to cold weather. A forecaster that sees only the demand history must decide how much of the rise to extrapolate. For a time series foundation model trained entirely on simulations, that decision depends in part on how often the simulator generates each explanation. \emph{Which processes should the model encounter during pretraining, and how often?}
+
+We study this question in zero-shot probabilistic forecasting. Given a history $X$ from a new series, a model predicts a distribution over its continuation $Y$ without updating its weights. Let $\theta$ specify a stochastic process and let $\pi$ be the distribution from which the simulator draws $\theta$. Under logarithmic loss, the population optimum over unrestricted predictive densities is the posterior predictive distribution~\cite{pfn}
+\[
+  p_{\pi}(y\mid x)=\int p_{\theta}(y\mid x)\,\pi(d\theta\mid x).
+\]
+Matching summary statistics of the history need not recover this conditional law. Consider two stationary Gaussian AR(1) processes with zero mean, unit variance and coefficients $\rho$ and $-\rho$, where $0<\rho<1$. Both have identical one-point marginals, yet their one-step conditional means given the last observation $x_t$ are $\rho x_t$ and $-\rho x_t$. This example motivates two separate evaluations of a synthetic prior.
+
+\topic{Which properties distinguish synthetic histories from real ones?}
+We describe each window by 68 features, including the fraction of distinct values, the dominant period and the autocorrelation of first differences. We tune the generator to match marginal feature distributions and then use classifiers to detect discrepancies in their joint distribution. To identify the discrepancies that remain, we add one feature at a time, choosing the one that maximizes the area under the ROC curve (AUC) on a validation set.
+
+The first feature selected after calibration depends on the window length. At 64 observations it is the ratio of the variance of first differences to the variance of the series. At 256 and 1,024 observations it is the estimated dominant period on a logarithmic scale. For 256 observations, the first 13 features yield a held-out AUC of 0.738, close to the 0.746 obtained with all 68.
+
+\topic{How does the choice of prior affect forecasting?}
+We train the same 120-million-parameter Chronos-2 architecture~\cite{chronos2} from scratch under different priors. After 200,000 updates, the model trained on data from our generator achieves lower aggregate mean absolute scaled error and scaled quantile loss than each of four individual reference generators on GIFT-Eval, fev-bench and TIME~\cite{gift,fev,time}. On fev-bench, for example, quantile skill relative to a seasonal naive forecast is 0.357 versus 0.356 for the strongest individual baseline. An equal-weight mixture of our generator, Tafsut and CauKerV2 outperforms our generator alone in five of the six comparisons.
+
+We use our generator alone to train TokDiT, a diffusion transformer that samples future trajectories conditional on the observed history. The Chronos-2 comparison measures the effect of replacing the generator as a whole. It cannot attribute the observed differences to feature matching alone. We used examples from GIFT-Eval and TIME during generator development, so neither provides a fully independent test.
+
+\newpage
+\section{Related Work}
+
+\topic{Learning a forecast from a prior.}
+Prior-data fitted networks learn to approximate Bayesian prediction by training on tasks drawn from a specified prior~\cite{pfn}. ForecastPFN applies this idea to time series by sampling synthetic histories and continuations, then forecasting new series in a single forward pass~\cite{forecastpfn}. TempoPFN demonstrates that a linear recurrent network can also learn to forecast from synthetic data alone~\cite{tempo}.
+
+\topic{Designing synthetic training corpora.}
+Chronos augments real data with KernelSynth, which samples Gaussian processes with randomly composed covariance kernels~\cite{chronos}. Chronos-2 introduces synthetic dependencies between series to support multivariate forecasting~\cite{chronos2}. Tafsut composes interpretable stochastic processes~\cite{tafsut}, while CauKerV2 links primitive series through a random causal graph~\cite{tabby}. Our four baselines are KernelSynth, Tafsut, CauKerV2 and TempoPFN without augmentation.
+
+\topic{Comparing collections in feature space.}
+Kang et al.~\cite{instance} map series into an instance space to study where forecasting methods perform well and which types of series a benchmark lacks. GRATIS uses target features to generate series with prescribed characteristics~\cite{gratis}. We use a related representation to compare the frequencies of different kinds of windows. Two collections may cover the same range of periods, for example, yet differ sharply in how often a strong periodic component coincides with a trend.
+
+\topic{From feature differences to forecasting performance.}
+Nagpal et al.~\cite{mix} compare synthetic generators under matched training budgets and visualize their coverage in a shared feature space. They find that generator rankings depend on the architecture and that an equal-weight mixture performs well across two model families. We ask which statistics still distinguish real and synthetic windows after calibration. We combine classifier two-sample testing~\cite{c2st} with forward feature selection to identify these statistics, then assess forecast quality separately.
+
+\begingroup
+\renewcommand{\refname}{References}
+\linespread{1.0}\fontsize{9.3}{10.8}\selectfont
+\setlength{\parskip}{0pt}
+\begin{thebibliography}{99}
+\setlength{\itemsep}{2pt}\setlength{\parsep}{0pt}
+\bibitem{pfn} S. M\"uller et al. \arx{2112.10510}{Transformers Can Do Bayesian Inference}. ICLR, 2022.
+\bibitem{chronos2} A. F. Ansari et al. \arx{2510.15821}{Chronos-2: From Univariate to Universal Forecasting}. 2025.
+\bibitem{gift} T. Aksu et al. \arx{2410.10393}{GIFT-Eval: A Benchmark for General Time Series Forecasting Model Evaluation}. 2024.
+\bibitem{fev} O. Shchur et al. \arx{2509.26468}{fev-bench: A Realistic Benchmark for Time Series Forecasting}. 2025.
+\bibitem{time} Z. Qiao et al. \arx{2602.12147}{It's TIME: Towards the Next Generation of Time Series Forecasting Benchmarks}. 2026.
+\bibitem{forecastpfn} S. Dooley et al. \arx{2311.01933}{ForecastPFN: Synthetically-Trained Zero-Shot Forecasting}. NeurIPS, 2023.
+\bibitem{tempo} V. Moroshan et al. \arx{2510.25502}{TempoPFN: Synthetic Pre-training of Linear RNNs for Zero-shot Time Series Forecasting}. 2025.
+\bibitem{chronos} A. F. Ansari et al. \arx{2403.07815}{Chronos: Learning the Language of Time Series}. TMLR, 2024.
+\bibitem{tafsut} T. Si-Salem et al. \arx{2611.38847}{Tafsut: Temporal Abstractions for Forecasting through Syntheticity, Universality, and Transfer}. 2026.
+\bibitem{tabby} S. Xie et al. \arx{2609.13956}{Tabby: An Open Pretraining Recipe for Time Series Foundation Models}. 2026.
+\bibitem{instance} Y. Kang, R. J. Hyndman and K. Smith-Miles. \href{https://doi.org/10.1016/j.ijforecast.2016.09.004}{Visualising forecasting algorithm performance using time series instance spaces}. \emph{International Journal of Forecasting}, 33(2), 345--358, 2017.
+\bibitem{gratis} Y. Kang, R. J. Hyndman and F. Li. \arx{1903.02787}{GRATIS: GeneRAting TIme Series with diverse and controllable characteristics}. \emph{Statistical Analysis and Data Mining}, 2020.
+\bibitem{mix} A. Nagpal et al. \arx{2606.09912}{Mix, Don't Pick: Why Synthetic Corpus Composition Matters for Time Series Foundation Model Pretraining}. ICML Workshop on Foundation Models for Structured Data, 2026.
+\bibitem{c2st} D. Lopez-Paz and M. Oquab. \arx{1610.06545}{Revisiting Classifier Two-Sample Tests}. ICLR, 2017.
+\end{thebibliography}
+\endgroup
+\end{document}

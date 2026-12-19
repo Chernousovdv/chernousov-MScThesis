@@ -5,6 +5,8 @@
 !/requirements.txt
 !/paper/
 !/paper/.gitkeep
+!/paper/main.pdf
+!/paper/main.tex
 !/slides/
 !/slides/main.pdf
 !/code/
