@@ -14,6 +14,7 @@
 \usepackage{booktabs}
 \usepackage{array}
 \usepackage{graphicx}
+\usepackage[font=small,skip=5pt,hypcap=false]{caption}
 \graphicspath{{../figures/}{figures/}}
 \usepackage{setspace}
 \onehalfspacing               % межстрочный интервал 1,5
@@ -64,12 +65,43 @@ it first selects the dominant period. At length 256, the first 13 features
 yield a test AUC of 0.738, compared with 0.746 for all 68.
 
 A feature that reveals the source of a window may have little predictive value.
-We therefore train Chronos-2~\cite{Ansari2025} from scratch for 200,000 updates
-under each prior. On fev-bench, the scaled quantile loss skill score relative
-to a seasonal naive forecast is 0.357 for our generator and 0.356 for the
-best of four individual baselines. An equal mixture of our generator, Tafsut
-and CauKerV2 scores 0.362. These estimates compare complete generators
-and do not isolate the effect of feature matching.
+We therefore evaluate two questions separately. How does changing the
+training prior affect a fixed forecasting architecture? How well does TokDiT
+trained on the selected prior forecast real series?
+
+\newpage
+\subsection*{From time series to instance space}
+
+We describe each window $x$ by a vector $\varphi(x)$ of features such as
+autocorrelation, trend strength and seasonality. Projecting these vectors
+onto the first two principal components gives the \emph{instance space} in
+Figure~\ref{fig:space}. Each point represents one time series window.
+
+\begin{center}
+\includegraphics[width=\linewidth]{instance-space.pdf}
+\captionof{figure}{Five examples from 400 simulated series. Each row shows the
+ranks of eight features from low (blue) to high (red). The outlined points
+locate the five examples on the map. Colors in the map identify process families.}
+\label{fig:space}
+\end{center}
+
+Seasonal series with and without a trend overlap on the map. Projection
+can hide differences, so we calibrate the simulator in the original space of
+68 features, matching their marginal distributions first and then their joint
+distribution.
+
+\begin{center}
+\includegraphics[width=\linewidth]{selection.pdf}
+\captionof{figure}{Test AUC for distinguishing real and simulated windows after
+calibration. The solid line follows forward selection. The dashed line gives
+the score using all 68 features. Each panel corresponds to a window length $T$.}
+\label{fig:selection}
+\end{center}
+
+For $T=64$, just seven features give a test AUC within 0.01 of the
+full classifier's score (Figure~\ref{fig:selection}). This takes 13 features
+at $T=256$ and 15 at $T=1024$. Sample sizes also vary with $T$, so
+the differences cannot be attributed to window length alone.
 
 \newpage
 \section{Related Work}
@@ -92,5 +124,76 @@ and Oquab~\cite{Lopez2017} with forward feature selection. This lets us
 trace residual differences after calibration to specific statistics and examine
 how the selected statistics change with window length.
 
+\section{Benchmarking}
+\label{sec:benchmark}
+
+We train Chronos-2~\cite{Ansari2025} from scratch for 200,000 updates per
+prior. We measure scaled quantile loss (SQL) and mean absolute scaled error
+(MASE) on GIFT-Eval~\cite{Aksu2024}, fev-bench~\cite{Shchur2025} and TIME~\cite{Qiao2026}.
+
+\begin{center}
+\captionof{table}{Chronos-2 skill against a seasonal naive forecast, computed as one minus
+the geometric mean of task loss ratios. Higher is better.}
+\label{tab:prior}
+\small
+\setlength{\tabcolsep}{4pt}
+\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lrrrrrr@{}}
+\toprule
+& \multicolumn{2}{c}{GIFT-Eval} & \multicolumn{2}{c}{fev-bench} & \multicolumn{2}{c}{TIME}\\
+\cmidrule(lr){2-3}\cmidrule(lr){4-5}\cmidrule(lr){6-7}
+Training prior & SQL & MASE & SQL & MASE & SQL & MASE\\
+\midrule
+KernelSynth & 0.292 & 0.091 & 0.242 & 0.098 & 0.241 & 0.168\\
+CauKerV2 & 0.348 & 0.169 & 0.321 & 0.191 & 0.302 & 0.226\\
+TempoPFN (no aug.) & 0.335 & 0.149 & 0.324 & 0.198 & 0.300 & 0.231\\
+Tafsut & 0.405 & 0.231 & 0.356 & 0.236 & 0.331 & 0.259\\
+\midrule
+Ours & 0.411 & \textbf{0.240} & 0.357 & 0.237 & 0.332 & 0.263\\
+Equal mixture & \textbf{0.412} & 0.237 & \textbf{0.362} & \textbf{0.241} & \textbf{0.337} & \textbf{0.265}\\
+\bottomrule
+\end{tabular*}
+\end{center}
+
+Our generator scores highest among individual priors. An equal mixture
+with Tafsut and CauKerV2 improves five of six scores. This comparison
+cannot isolate the effect of feature matching.
+
+\newpage
+\subsection*{Zero-shot forecasts with TokDiT}
+
+After 990,000 updates on our prior, TokDiT samples 100 trajectories per
+forecast. Both losses are lower than for Chronos-2-Synth and higher than
+for Chronos-2 across all three benchmarks.
+
+\begin{center}
+\captionof{table}{TokDiT skill (\%). Positive values favor TokDiT. Task loss ratios are clipped
+to $[0.01,100]$ before geometric averaging. Brackets give 95\% intervals from
+5,000 paired bootstrap resamples of datasets.}
+\label{tab:tokdit}
+\small
+\setlength{\tabcolsep}{3pt}
+\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}llrr@{}}
+\toprule
+Benchmark & Reference & SQL skill & MASE skill\\
+\midrule
+GIFT-Eval & Chronos-2-Synth & $3.70\, [1.10,5.94]$ & $2.96\, [0.73,5.10]$\\
+ & Chronos-2 & $-1.78\, [-3.64,0.02]$ & $-1.35\, [-3.19,0.49]$\\
+\midrule
+fev-bench & Chronos-2-Synth & $2.45\, [0.97,3.65]$ & $2.52\, [0.93,3.94]$\\
+ & Chronos-2 & $-1.58\, [-3.00,-0.33]$ & $-1.02\, [-2.53,0.48]$\\
+\midrule
+TIME & Chronos-2-Synth & $2.31\, [0.82,3.90]$ & $1.70\, [0.23,3.22]$\\
+ & Chronos-2 & $-2.73\, [-4.71,-1.12]$ & $-2.82\, [-4.89,-1.30]$\\
+\bottomrule
+\end{tabular*}
+\end{center}
+
+GIFT-Eval and TIME contributed examples during generator development.
+Neither is a fully independent test.
+
+\setlength{\bibitemsep}{2pt}
+\begin{singlespace}
+\renewcommand*{\bibfont}{\small}
 \printbibliography
+\end{singlespace}
 \end{document}
