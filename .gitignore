@@ -1,0 +1,16 @@
+# Only the files needed to run the public example belong in this repository.
+*
+!/.gitignore
+!/README.md
+!/requirements.txt
+!/paper/
+!/paper/.gitkeep
+!/slides/
+!/slides/.gitkeep
+!/code/
+!/code/evaluation.py
+!/code/example.ipynb
+!/code/models/
+!/code/models/__init__.py
+!/code/models/chronos.py
+!/code/models/timesfm.py
