@@ -6,7 +6,7 @@
 !/paper/
 !/paper/.gitkeep
 !/slides/
-!/slides/.gitkeep
+!/slides/main.pdf
 !/code/
 !/code/evaluation.py
 !/code/example.ipynb
