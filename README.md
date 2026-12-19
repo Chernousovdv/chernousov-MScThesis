@@ -2,7 +2,7 @@
 
 **Данила Черноусов** · МФТИ, кафедра интеллектуальных систем
 
-[Черновик статьи (PDF)](paper/main.pdf) · [Исходник LaTeX](paper/main.tex)
+[Черновик статьи (PDF)](paper/main.pdf) · [Исходник LaTeX](paper/main.tex) · [Библиография](paper/references.bib)
 
 [Слайды доклада (PDF)](slides/main.pdf)
 
